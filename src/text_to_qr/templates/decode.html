@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Decoder - Text to QR</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --success: #10b981;
+            --error: #ef4444;
+            --bg: #ffffff;
+            --surface: #f9fafb;
+            --border: #e5e7eb;
+            --text: #111827;
+            --text-muted: #6b7280;
+            --shadow: rgba(0, 0, 0, 0.1);
+            --warning: #f59e0b;
+            --warning-bg: rgba(245, 158, 11, 0.1);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --primary: #60a5fa;
+                --primary-hover: #3b82f6;
+                --success: #34d399;
+                --error: #f87171;
+                --bg: #111827;
+                --surface: #1f2937;
+                --border: #374151;
+                --text: #f9fafb;
+                --text-muted: #9ca3af;
+                --shadow: rgba(0, 0, 0, 0.3);
+                --warning: #fbbf24;
+                --warning-bg: rgba(251, 191, 36, 0.1);
+            }
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, var(--primary), var(--success));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .nav-link {
+            display: inline-block;
+            margin-top: 15px;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .nav-link:hover {
+            text-decoration: underline;
+        }
+
+        .card {
+            background: var(--surface);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px var(--shadow);
+            border: 1px solid var(--border);
+        }
+
+        h2 {
+            font-size: 1.3rem;
+            margin-bottom: 20px;
+            color: var(--text);
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover:not(:disabled) {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px var(--shadow);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--border);
+        }
+
+        .btn-success {
+            background: var(--success);
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background: #059669;
+        }
+
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 0.9rem;
+        }
+
+        .btn-danger {
+            background: var(--error);
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #dc2626;
+        }
+
+        .parts-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .part-input {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            position: relative;
+        }
+
+        .part-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .part-label {
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .part-status {
+            font-size: 0.85rem;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+
+        .part-status.valid {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
+        }
+
+        .part-status.invalid {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--error);
+        }
+
+        .part-status.empty {
+            background: var(--surface);
+            color: var(--text-muted);
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .button-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+
+        .alert {
+            padding: 15px 20px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .alert.show {
+            display: flex;
+        }
+
+        .alert-error {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid var(--error);
+            color: var(--error);
+        }
+
+        .alert-success {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--success);
+            color: var(--success);
+        }
+
+        .alert-close {
+            margin-left: auto;
+            cursor: pointer;
+            font-size: 1.2rem;
+            opacity: 0.7;
+        }
+
+        .alert-close:hover {
+            opacity: 1;
+        }
+
+        .result {
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+        }
+
+        .result-info {
+            background: var(--bg);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border);
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .result-item {
+            text-align: center;
+        }
+
+        .result-label {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .result-value {
+            font-weight: 700;
+            font-size: 1.2rem;
+            color: var(--primary);
+        }
+
+        .file-preview {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            max-height: 300px;
+            overflow: auto;
+        }
+
+        .file-preview pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        .instructions {
+            background: var(--bg);
+            padding: 20px;
+            border-radius: 6px;
+            border-left: 4px solid var(--primary);
+        }
+
+        .instructions h3 {
+            margin-bottom: 15px;
+            color: var(--primary);
+        }
+
+        .instructions ol, .instructions ul {
+            margin-left: 20px;
+        }
+
+        .instructions li {
+            margin-bottom: 10px;
+        }
+
+        .instructions code {
+            background: var(--surface);
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 2rem;
+            }
+
+            .card {
+                padding: 20px;
+            }
+
+            .button-row {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>QR Code Decoder</h1>
+            <p class="subtitle">Paste scanned QR code content to reconstruct your file</p>
+            <a href="/" class="nav-link">&larr; Back to Generator</a>
+        </header>
+
+        <div class="alert alert-error" id="errorAlert">
+            <span id="errorMessage"></span>
+            <span class="alert-close" onclick="hideError()">&times;</span>
+        </div>
+
+        <div class="alert alert-success" id="successAlert">
+            <span id="successMessage"></span>
+            <span class="alert-close" onclick="hideSuccess()">&times;</span>
+        </div>
+
+        <div class="card">
+            <h2>Paste QR Code Content</h2>
+            <p style="color: var(--text-muted); margin-bottom: 20px;">
+                Scan your QR code(s) and paste the JSON content below. For multi-part files, add each part separately.
+            </p>
+
+            <div id="partsContainer" class="parts-container">
+                <!-- Parts will be added here dynamically -->
+            </div>
+
+            <div class="button-row">
+                <button class="btn btn-secondary" onclick="addPart()">
+                    + Add Another Part
+                </button>
+                <button class="btn btn-success" onclick="decodeFile()" id="decodeBtn">
+                    Decode &amp; Download
+                </button>
+                <button class="btn btn-secondary" onclick="clearAll()">
+                    Clear All
+                </button>
+            </div>
+        </div>
+
+        <div id="result" class="result">
+            <div class="card">
+                <h2>Decoded File</h2>
+                <div class="result-info">
+                    <div class="result-grid">
+                        <div class="result-item">
+                            <div class="result-label">Filename</div>
+                            <div class="result-value" id="resultFilename">-</div>
+                        </div>
+                        <div class="result-item">
+                            <div class="result-label">Type</div>
+                            <div class="result-value" id="resultType">-</div>
+                        </div>
+                        <div class="result-item">
+                            <div class="result-label">Size</div>
+                            <div class="result-value" id="resultSize">-</div>
+                        </div>
+                        <div class="result-item">
+                            <div class="result-label">Parts Used</div>
+                            <div class="result-value" id="resultParts">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 style="margin-bottom: 15px;">Preview</h3>
+                <div class="file-preview">
+                    <pre id="filePreview"></pre>
+                </div>
+
+                <div class="button-row">
+                    <button class="btn" onclick="downloadFile()">
+                        Download File
+                    </button>
+                    <button class="btn btn-secondary" onclick="copyContent()">
+                        Copy to Clipboard
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="instructions">
+                <h3>How to Use</h3>
+                <ol>
+                    <li><strong>Scan:</strong> Use any QR scanner app to scan your QR code(s)</li>
+                    <li><strong>Paste:</strong> Copy the scanned JSON content and paste it in the text area above</li>
+                    <li><strong>Multi-part files:</strong> If your file was split into multiple QR codes, click "Add Another Part" and paste each part's content in order</li>
+                    <li><strong>Decode:</strong> Click "Decode & Download" to reconstruct and download your file</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let partCount = 0;
+        let decodedContent = null;
+        let decodedFilename = null;
+
+        // Initialize with one part
+        addPart();
+
+        function addPart() {
+            partCount++;
+            const container = document.getElementById('partsContainer');
+
+            const partDiv = document.createElement('div');
+            partDiv.className = 'part-input';
+            partDiv.id = `part-${partCount}`;
+            partDiv.innerHTML = `
+                <div class="part-header">
+                    <span class="part-label">Part ${partCount}</span>
+                    <div>
+                        <span class="part-status empty" id="status-${partCount}">Empty</span>
+                        ${partCount > 1 ? `<button class="btn btn-danger btn-small" onclick="removePart(${partCount})" style="margin-left: 10px;">Remove</button>` : ''}
+                    </div>
+                </div>
+                <textarea
+                    id="content-${partCount}"
+                    placeholder='Paste QR code JSON content here, e.g.: {"f":"example.py","t":"py","p":${partCount},"n":1,"z":1,"c":"..."}'
+                    onchange="validatePart(${partCount})"
+                    oninput="validatePart(${partCount})"
+                ></textarea>
+            `;
+
+            container.appendChild(partDiv);
+        }
+
+        function removePart(num) {
+            const partDiv = document.getElementById(`part-${num}`);
+            if (partDiv) {
+                partDiv.remove();
+                renumberParts();
+            }
+        }
+
+        function renumberParts() {
+            const parts = document.querySelectorAll('.part-input');
+            partCount = 0;
+            parts.forEach((part, index) => {
+                partCount++;
+                const num = partCount;
+                part.id = `part-${num}`;
+                part.querySelector('.part-label').textContent = `Part ${num}`;
+                part.querySelector('textarea').id = `content-${num}`;
+                const statusEl = part.querySelector('.part-status');
+                statusEl.id = `status-${num}`;
+                part.querySelector('textarea').setAttribute('onchange', `validatePart(${num})`);
+                part.querySelector('textarea').setAttribute('oninput', `validatePart(${num})`);
+
+                // Update or add remove button
+                const removeBtn = part.querySelector('.btn-danger');
+                if (num === 1 && removeBtn) {
+                    removeBtn.remove();
+                } else if (num > 1 && !removeBtn) {
+                    const header = part.querySelector('.part-header > div');
+                    header.innerHTML += `<button class="btn btn-danger btn-small" onclick="removePart(${num})" style="margin-left: 10px;">Remove</button>`;
+                } else if (removeBtn) {
+                    removeBtn.setAttribute('onclick', `removePart(${num})`);
+                }
+            });
+        }
+
+        function validatePart(num) {
+            const textarea = document.getElementById(`content-${num}`);
+            const statusEl = document.getElementById(`status-${num}`);
+            const content = textarea.value.trim();
+
+            if (!content) {
+                statusEl.className = 'part-status empty';
+                statusEl.textContent = 'Empty';
+                return null;
+            }
+
+            try {
+                const data = JSON.parse(content);
+
+                // Validate required fields
+                if (!data.f || !data.c) {
+                    throw new Error('Missing required fields (f, c)');
+                }
+
+                statusEl.className = 'part-status valid';
+                statusEl.textContent = `Valid (Part ${data.p || 1}/${data.n || 1})`;
+                return data;
+            } catch (e) {
+                statusEl.className = 'part-status invalid';
+                statusEl.textContent = 'Invalid JSON';
+                return null;
+            }
+        }
+
+        function getAllParts() {
+            const parts = [];
+            const partDivs = document.querySelectorAll('.part-input');
+
+            partDivs.forEach(partDiv => {
+                const textarea = partDiv.querySelector('textarea');
+                const content = textarea.value.trim();
+
+                if (content) {
+                    try {
+                        const data = JSON.parse(content);
+                        parts.push(data);
+                    } catch (e) {
+                        // Skip invalid parts
+                    }
+                }
+            });
+
+            return parts;
+        }
+
+        function decodeFile() {
+            hideError();
+            hideSuccess();
+
+            const parts = getAllParts();
+
+            if (parts.length === 0) {
+                showError('Please paste at least one QR code content');
+                return;
+            }
+
+            // Validate all parts have same filename
+            const filename = parts[0].f;
+            const fileType = parts[0].t;
+            const totalParts = parts[0].n || 1;
+            const isCompressed = parts[0].z === 1;
+
+            // Check if we have all parts
+            if (parts.length !== totalParts) {
+                showError(`Missing parts: expected ${totalParts} parts, got ${parts.length}`);
+                return;
+            }
+
+            // Sort parts by part number
+            parts.sort((a, b) => (a.p || 1) - (b.p || 1));
+
+            // Validate part numbers are sequential
+            for (let i = 0; i < parts.length; i++) {
+                const expectedPart = i + 1;
+                const actualPart = parts[i].p || 1;
+                if (actualPart !== expectedPart) {
+                    showError(`Part sequence error: expected part ${expectedPart}, got part ${actualPart}`);
+                    return;
+                }
+            }
+
+            try {
+                // Combine all content chunks
+                const combinedBase64 = parts.map(p => p.c).join('');
+
+                // Decode base64
+                const binaryString = atob(combinedBase64);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+
+                // Decompress if needed
+                let decodedBytes;
+                if (isCompressed) {
+                    try {
+                        decodedBytes = pako.ungzip(bytes);
+                    } catch (e) {
+                        showError('Failed to decompress: ' + e.message);
+                        return;
+                    }
+                } else {
+                    decodedBytes = bytes;
+                }
+
+                // Convert to string
+                const decoder = new TextDecoder('utf-8');
+                decodedContent = decoder.decode(decodedBytes);
+                decodedFilename = filename;
+
+                // Show results
+                document.getElementById('resultFilename').textContent = filename;
+                document.getElementById('resultType').textContent = '.' + fileType;
+                document.getElementById('resultSize').textContent = formatBytes(decodedContent.length);
+                document.getElementById('resultParts').textContent = parts.length;
+
+                // Show preview (truncate if too long)
+                const preview = decodedContent.length > 5000
+                    ? decodedContent.substring(0, 5000) + '\n\n... (truncated)'
+                    : decodedContent;
+                document.getElementById('filePreview').textContent = preview;
+
+                document.getElementById('result').classList.add('show');
+                showSuccess('File decoded successfully!');
+
+            } catch (e) {
+                showError('Decode error: ' + e.message);
+            }
+        }
+
+        function downloadFile() {
+            if (!decodedContent || !decodedFilename) {
+                showError('No decoded file available');
+                return;
+            }
+
+            const blob = new Blob([decodedContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = decodedFilename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        async function copyContent() {
+            if (!decodedContent) {
+                showError('No decoded content available');
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(decodedContent);
+                showSuccess('Content copied to clipboard!');
+            } catch (e) {
+                showError('Failed to copy: ' + e.message);
+            }
+        }
+
+        function clearAll() {
+            // Remove all parts except first
+            const container = document.getElementById('partsContainer');
+            container.innerHTML = '';
+            partCount = 0;
+            addPart();
+
+            // Hide results
+            document.getElementById('result').classList.remove('show');
+            decodedContent = null;
+            decodedFilename = null;
+
+            hideError();
+            hideSuccess();
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            document.getElementById('errorAlert').classList.add('show');
+        }
+
+        function hideError() {
+            document.getElementById('errorAlert').classList.remove('show');
+        }
+
+        function showSuccess(message) {
+            document.getElementById('successMessage').textContent = message;
+            document.getElementById('successAlert').classList.add('show');
+        }
+
+        function hideSuccess() {
+            document.getElementById('successAlert').classList.remove('show');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+services:
+  # Text to QR Code Generator Web Service
+  - type: web
+    runtime: python
+    name: text-to-qr
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: uv sync
+    startCommand: uv run uvicorn text_to_qr.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: PYTHON_VERSION
+        value: 3.10
